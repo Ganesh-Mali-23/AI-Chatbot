@@ -27,17 +27,34 @@ app.get("/", (req, res) => {
 
 app.post("/api/chat", async (req, res) => {
     try {
-        const { message } = req.body;
+        const { message , history = []} = req.body;
 
         if (typeof message !== "string" || !message.trim()) {
             return res.status(400).json({
                 error: "Please enter a message.",
             });
         }
+        if (!Array.isArray(history)) {
+           return res.status(400).json({
+               error: "Invalid conversation history.",
+           });
+        }            
+        
+        const previousMessages = history.map((msg) => ({
+        role: msg.role === "assistant" ? "model" : "user",
+        parts: [{ text: msg.text }],
+        }));
 
+        const content = [
+          ...previousMessages,
+          {
+            role: "user",
+            parts: [{ text: message.trim() }],
+          },
+        ];
         const response = await ai.models.generateContent({
             model: "gemini-3.8-flash",
-            contents: message.trim(),
+            contents: content,
         });
 
         res.json({ reply: response.text });
