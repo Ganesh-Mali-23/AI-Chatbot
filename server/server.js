@@ -8,7 +8,7 @@ dotenv.config();
 const app = express();
 
 app.use(cors({
-    origin: "http://localhost:5173",
+    origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
 }));
 
 app.use(express.json());
@@ -52,14 +52,30 @@ app.post("/api/chat", async (req, res) => {
             parts: [{ text: message.trim() }],
           },
         ];
-        const response = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
+        const stream = await ai.models.generateContentStream({
+            model: "gemini-3.5-flash",
             contents: content,
         });
 
-        res.json({ reply: response.text });
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.flushHeaders();
+
+        for await (const chunk of stream) {
+            if (chunk.text) {
+                res.write(chunk.text);
+            }
+        }
+
+        res.end();
     } catch (error) {
         console.error("Gemini request failed:", error.message);
+
+        if (res.headersSent) {
+            res.end();
+            return;
+        }
 
         res.status(500).json({
             error: "Unable to get an AI response. Please try again.",
