@@ -1,18 +1,32 @@
-  export function handleInputChange(event ,setState) {
+import { useState } from "react";
+import {
+  ERROR_MESSAGES,
+  INITIAL_CHAT_STATE,
+} from "../constants/chat.constants";
+import { sendChatMessage } from "../services/chatApi";
+
+export function useChat() {
+  const [state, setState] = useState(INITIAL_CHAT_STATE);
+  const { question, messages, loading, error } = state;
+
+  const isWaitingForFirstWord =
+    loading && messages[messages.length - 1]?.role !== "assistant";
+
+  function handleInputChange(event) {
     setState((prevState) => ({
       ...prevState,
       question: event.target.value,
     }));
   }
 
-  export async function handleSubmit(event,state,setState) {
+  async function handleSubmit(event) {
     if (event?.preventDefault) {
       event.preventDefault();
     }
 
     const questionText = state.question.trim();
     if (!questionText || state.loading) return;
-    
+
     const previousHistory = state.messages;
 
     setState((prevState) => ({
@@ -25,27 +39,12 @@
       loading: true,
       error: "",
     }));
-    
+
     try {
-      const response = await fetch("http://localhost:5000/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: questionText,
-          history: previousHistory,
-        }),
+      const response = await sendChatMessage({
+        message: questionText,
+        history: previousHistory,
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Request failed");
-      }
-
-      if (!response.body) {
-        throw new Error("Streaming is not supported by the browser.");
-      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -96,9 +95,15 @@
         updateLastAssistantMessage(fullReply);
       }
     } catch (err) {
+      const isNetworkError =
+        err instanceof TypeError || err.message === "Failed to fetch";
+      const friendlyError = isNetworkError
+        ? ERROR_MESSAGES.NETWORK_ERROR
+        : err.message || ERROR_MESSAGES.GENERIC;
+
       setState((prevState) => ({
         ...prevState,
-        error: err.message || "Unable to contact the server.",
+        error: friendlyError,
       }));
     } finally {
       setState((prevState) => ({
@@ -107,3 +112,14 @@
       }));
     }
   }
+
+  return {
+    question,
+    messages,
+    loading,
+    error,
+    isWaitingForFirstWord,
+    handleInputChange,
+    handleSubmit,
+  };
+}
